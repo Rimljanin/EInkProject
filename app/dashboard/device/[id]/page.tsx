@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import Link from "next/link";
+import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 
@@ -23,17 +23,22 @@ export default function DeviceDetail() {
     if (typeof window !== "undefined") {
       const storedImages = JSON.parse(localStorage.getItem("deviceImages") || "{}");
       if (storedImages[deviceId]) {
-        setImages(storedImages[deviceId]);
+        // Use setTimeout to avoid setting state synchronously in effect
+        setTimeout(() => {
+          setImages(storedImages[deviceId]);
+        }, 0);
       }
       
       // Mock device data loading
       // In a real app, this would fetch from an API
-      setDevice({
-        id: deviceId,
-        name: `Uređaj ${deviceId}`,
-        location: `Stol ${deviceId}`,
-        status: "online"
-      });
+      setTimeout(() => {
+        setDevice({
+          id: deviceId,
+          name: `Uređaj ${deviceId}`,
+          location: `Stol ${deviceId}`,
+          status: "online"
+        });
+      }, 0);
     }
   }, [deviceId]);
 
@@ -161,10 +166,11 @@ export default function DeviceDetail() {
                     transition={{ delay: index * 0.1 }}
                     className="group relative aspect-video overflow-hidden rounded-2xl bg-slate-100 shadow-md border border-slate-200"
                   >
-                    <img
+                    <Image
                       src={imgSrc}
                       alt={`Slide ${index + 1}`}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                      fill
+                      className="object-cover transition-transform duration-500 group-hover:scale-110"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100">
                       <div className="absolute bottom-0 left-0 right-0 p-4">
@@ -186,4 +192,3 @@ export default function DeviceDetail() {
     </div>
   );
 }
-
