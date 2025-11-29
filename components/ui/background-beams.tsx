@@ -1,29 +1,14 @@
 "use client";
 import { motion } from "framer-motion";
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { cn } from "@/lib/utils";
 
-const paths = [
-  "M-380 -189C-380 -189 -312 216 152 343C616 470 684 875 684 875",
-  "M-373 -197C-373 -197 -305 208 159 335C623 462 691 867 691 867",
-  "M-366 -205C-366 -205 -298 200 166 327C630 454 698 859 698 859",
-];
-
 export const BackgroundBeams = ({ className }: { className?: string }) => {
-  const [randomValues, setRandomValues] = useState<{ y2: number; duration: number; delay: number; }[]>([]);
-
-  useEffect(() => {
-    const timeout = setTimeout(() => {
-      setRandomValues(
-        paths.map(() => ({
-          y2: 93 + Math.random() * 8,
-          duration: Math.random() * 10 + 10,
-          delay: Math.random() * 10,
-        }))
-      );
-    }, 0);
-    return () => clearTimeout(timeout);
-  }, []);
+  const paths = [
+    "M-380 -189C-380 -189 -312 216 152 343C616 470 684 875 684 875",
+    "M-373 -197C-373 -197 -305 208 159 335C623 462 691 867 691 867",
+    "M-366 -205C-366 -205 -298 200 166 327C630 454 698 859 698 859",
+  ];
 
   return (
     <div
@@ -64,13 +49,13 @@ export const BackgroundBeams = ({ className }: { className?: string }) => {
                 x1: ["0%", "100%"],
                 x2: ["0%", "95%"],
                 y1: ["0%", "100%"],
-                y2: ["0%", `${randomValues[index]?.y2 ?? 100}%`],
+                y2: ["0%", `${93 + Math.random() * 8}%`],
               }}
               transition={{
-                duration: randomValues[index]?.duration ?? 10,
+                duration: Math.random() * 10 + 10,
                 ease: "easeInOut",
                 repeat: Infinity,
-                delay: randomValues[index]?.delay ?? 0,
+                delay: Math.random() * 10,
               }}
             >
               <stop stopColor="#3b82f6" stopOpacity="0" />
@@ -84,3 +69,6 @@ export const BackgroundBeams = ({ className }: { className?: string }) => {
     </div>
   );
 };
+
+
+

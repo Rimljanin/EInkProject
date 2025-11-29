@@ -21,6 +21,11 @@ export default function Dashboard() {
   const [deviceName, setDeviceName] = useState("");
   const [ipAddress, setIpAddress] = useState("");
   const [port, setPort] = useState("");
+  const [startTime, setStartTime] = useState("08:00");
+  const [endTime, setEndTime] = useState("22:00");
+  const [startMinute, setStartMinute] = useState(0);
+  const [endMinute, setEndMinute] = useState(60);
+  const [duration, setDuration] = useState("15");
   const [selectedFiles, setSelectedFiles] = useState<FileList | null>(null);
   const [devices, setDevices] = useState<Device[]>([
     { id: "1", name: "Uređaj 1", location: "Stol 1", status: "online" },
@@ -89,10 +94,24 @@ export default function Dashboard() {
       try {
         const base64Files = await Promise.all(filePromises);
         
+        // Create image objects with configuration
+        const newImages = base64Files.map((base64, index) => ({
+          id: Date.now() + index, // Simple ID generation
+          content: base64,
+          name: selectedFiles[index].name,
+          startTime,
+          endTime,
+          startMinute,
+          endMinute,
+          duration: parseInt(duration) || 15,
+          type: 'image',
+          uploadedAt: new Date().toISOString()
+        }));
+
         // Save to localStorage
         const storedImages = JSON.parse(localStorage.getItem("deviceImages") || "{}");
         const currentDeviceImages = storedImages[selectedDevice] || [];
-        storedImages[selectedDevice] = [...currentDeviceImages, ...base64Files];
+        storedImages[selectedDevice] = [...currentDeviceImages, ...newImages];
         localStorage.setItem("deviceImages", JSON.stringify(storedImages));
 
         setModalConfig({
@@ -266,8 +285,72 @@ export default function Dashboard() {
                     onChange={setSelectedDevice}
                     options={deviceOptions}
                     placeholder="Odaberi uređaj..."
-                    className="bg-slate-50/50"
+                  className="bg-slate-50/50"
                   />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold text-slate-600 ml-1">Dnevni Raspored (Od - Do)</label>
+                  <div className="grid grid-cols-2 gap-4">
+                    <input
+                      type="time"
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                      className="w-full rounded-xl border-slate-200 bg-slate-50/50 px-4 py-3 text-slate-900 focus:border-emerald-500 focus:ring-emerald-500/20 transition-all"
+                    />
+                    <input
+                      type="time"
+                      value={endTime}
+                      onChange={(e) => setEndTime(e.target.value)}
+                      className="w-full rounded-xl border-slate-200 bg-slate-50/50 px-4 py-3 text-slate-900 focus:border-emerald-500 focus:ring-emerald-500/20 transition-all"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold text-slate-600 ml-1">Interval unutar svakog sata (0-60 min)</label>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="relative">
+                        <input
+                          type="number"
+                          min="0"
+                          max="60"
+                          value={startMinute}
+                          onChange={(e) => setStartMinute(parseInt(e.target.value) || 0)}
+                          className="w-full rounded-xl border-slate-200 bg-slate-50/50 px-4 py-3 text-slate-900 focus:border-emerald-500 focus:ring-emerald-500/20 transition-all pl-16"
+                        />
+                        <span className="absolute left-4 top-3.5 text-slate-400 text-sm">Min:</span>
+                    </div>
+                    <div className="relative">
+                        <input
+                          type="number"
+                          min="0"
+                          max="60"
+                          value={endMinute}
+                          onChange={(e) => setEndMinute(parseInt(e.target.value) || 60)}
+                          className="w-full rounded-xl border-slate-200 bg-slate-50/50 px-4 py-3 text-slate-900 focus:border-emerald-500 focus:ring-emerald-500/20 transition-all pl-16"
+                        />
+                        <span className="absolute left-4 top-3.5 text-slate-400 text-sm">Max:</span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-400 px-1">
+                    Npr. 0-15 znači da će se prikazivati prvih 15 minuta svakog sata unutar dnevnog rasporeda.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold text-slate-600 ml-1">Trajanje (sekunde)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={duration}
+                    onChange={(e) => setDuration(e.target.value)}
+                    placeholder="npr. 15"
+                    className="w-full rounded-xl border-slate-200 bg-slate-50/50 px-4 py-3 text-slate-900 focus:border-emerald-500 focus:ring-emerald-500/20 transition-all"
+                  />
+                  <p className="text-xs text-slate-400 px-1">
+                    Vrijeme koliko će se slika prikazivati prije promjene na sljedeću
+                  </p>
                 </div>
 
                 <div className="space-y-2">
@@ -337,7 +420,7 @@ export default function Dashboard() {
                 {devices.map((device, i) => (
                     <BentoGridItem
                         key={device.id}
-                        onClick={() => router.push(`/dashboard/device/${device.id}`)}
+                        onClick={() => router.push(`/dashboard/device/${device.id}/edit`)}
                         title={
                             <span className="text-lg font-bold text-slate-900">{device.name}</span>
                         }

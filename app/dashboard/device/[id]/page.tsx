@@ -1,194 +1,194 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import Image from "next/image";
+import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import Link from "next/link";
 
-export default function DeviceDetail() {
+interface DeviceImage {
+  id: number;
+  content: string;
+  name: string;
+  startTime: string; // Daily Start Time (e.g. 08:00)
+  endTime: string;   // Daily End Time (e.g. 22:00)
+  startMinute?: number; // Hourly interval start (0-60)
+  endMinute?: number;   // Hourly interval end (0-60)
+  duration: number;
+  type: string;
+  uploadedAt: string;
+}
+
+export default function DevicePage() {
   const params = useParams();
   const router = useRouter();
-  const deviceId = params.id as string;
-  
-  const [images, setImages] = useState<string[]>([]);
-  const [device, setDevice] = useState({
-    id: deviceId,
-    name: `Uređaj ${deviceId}`,
-    location: "Učitavanje...",
-    status: "online"
-  });
+  const [images, setImages] = useState<DeviceImage[]>([]);
+  const [currentImageIndex, setCurrentImageIndex] = useState<number>(0);
+  const [activeImage, setActiveImage] = useState<DeviceImage | null>(null);
+  const [status, setStatus] = useState<string>("Inicijalizacija...");
+  const [debugMinute, setDebugMinute] = useState<number>(0);
 
+  // Load images
   useEffect(() => {
-    // Load images from local storage
-    if (typeof window !== "undefined") {
+    let isMounted = true;
+    if (typeof window !== "undefined" && params?.id) {
       const storedImages = JSON.parse(localStorage.getItem("deviceImages") || "{}");
-      if (storedImages[deviceId]) {
-        // Use setTimeout to avoid setting state synchronously in effect
-        setTimeout(() => {
-          setImages(storedImages[deviceId]);
-        }, 0);
-      }
+      const deviceImages: DeviceImage[] = storedImages[params.id as string] || [];
       
-      // Mock device data loading
-      // In a real app, this would fetch from an API
-      setTimeout(() => {
-        setDevice({
-          id: deviceId,
-          name: `Uređaj ${deviceId}`,
-          location: `Stol ${deviceId}`,
-          status: "online"
-        });
-      }, 0);
-    }
-  }, [deviceId]);
+      // Normalize images
+      const migratedImages = deviceImages.map(img => ({
+        ...img,
+        startMinute: img.startMinute ?? 0,
+        endMinute: img.endMinute ?? 60,
+        // Ensure backward compatibility with daily range if needed, though we now set it explicitly in upload
+        startTime: img.startTime || "00:00", 
+        endTime: img.endTime || "23:59"
+      }));
 
-  const handleDeleteImage = (indexToDelete: number) => {
-    const newImages = images.filter((_, index) => index !== indexToDelete);
-    setImages(newImages);
+      if (isMounted) {
+        setImages(migratedImages);
+      }
+    }
+    return () => {
+        isMounted = false;
+    };
+  }, [params?.id]);
+
+  // Rotation logic
+  useEffect(() => {
+    if (images.length === 0) {
+      setStatus("Nema učitanog sadržaja");
+      setActiveImage(null);
+      return;
+    }
+
+    const checkScheduleAndRotate = () => {
+      const now = new Date();
+      const currentMinute = now.getMinutes();
+      const currentHour = now.getHours();
+      const currentTimeVal = currentHour * 60 + currentMinute; // Current time in minutes from midnight
+      
+      setDebugMinute(currentMinute);
+
+      // Filter images that are currently valid based on BOTH daily schedule AND minute schedule
+      const scheduledImages = images.filter((img) => {
+        // 1. Check Daily Schedule (HH:MM)
+        if (img.startTime && img.endTime) {
+            const [startH, startM] = img.startTime.split(":").map(Number);
+            const [endH, endM] = img.endTime.split(":").map(Number);
+            const startTimeVal = startH * 60 + startM;
+            const endTimeVal = endH * 60 + endM;
+
+            // Standard range (08:00 - 22:00)
+            if (startTimeVal <= endTimeVal) {
+                if (currentTimeVal < startTimeVal || currentTimeVal > endTimeVal) {
+                    return false;
+                }
+            } else {
+                // Overnight range (22:00 - 06:00)
+                if (currentTimeVal < startTimeVal && currentTimeVal > endTimeVal) {
+                    return false;
+                }
+            }
+        }
+
+        // 2. Check Hourly Interval (0-60 min)
+        const start = img.startMinute ?? 0;
+        const end = img.endMinute ?? 60;
+        
+        if (end < start) {
+             return currentMinute >= start || currentMinute < end;
+        }
+        return currentMinute >= start && currentMinute < end;
+      });
+
+      if (scheduledImages.length === 0) {
+        setStatus("Nema aktivnog sadržaja za trenutno vrijeme");
+        setActiveImage(null);
+        return;
+      }
+
+      // Ensure we're cycling through scheduled images correctly
+      const nextIndex = currentImageIndex % scheduledImages.length;
+      setStatus(`Prikazujem: ${scheduledImages[nextIndex].name}`);
+      setActiveImage(scheduledImages[nextIndex]);
+    };
+
+    // Initial check
+    checkScheduleAndRotate();
+
+    // Set up rotation interval based on current image duration
+    const currentDuration = activeImage?.duration || 15;
     
-    const storedImages = JSON.parse(localStorage.getItem("deviceImages") || "{}");
-    storedImages[deviceId] = newImages;
-    localStorage.setItem("deviceImages", JSON.stringify(storedImages));
-  };
+    const intervalId = setInterval(() => {
+       // Increment effectively
+       setCurrentImageIndex((prev) => prev + 1);
+    }, currentDuration * 1000);
+
+    // Also check schedule every minute to handle minute boundaries
+    const scheduleCheckInterval = setInterval(checkScheduleAndRotate, 10000); // Check every 10s if minute changed
+
+    return () => {
+        clearInterval(intervalId);
+        clearInterval(scheduleCheckInterval);
+    };
+  }, [images, currentImageIndex, activeImage?.duration]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50 antialiased text-slate-800">
-      <nav className="fixed top-0 left-0 right-0 z-50 border-b border-white/50 bg-white/70 backdrop-blur-xl shadow-sm">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-4">
-            <button 
-              onClick={() => router.back()}
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-600 transition-all hover:bg-slate-50 hover:text-blue-600 shadow-sm"
-            >
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-            </button>
-            <div className="flex items-center gap-2 sm:gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg shadow-blue-500/30 sm:h-10 sm:w-10">
-                <svg
-                  className="h-5 w-5 text-white sm:h-6 sm:w-6"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-                  />
-                </svg>
-              </div>
-              <span className="text-lg font-bold text-slate-800 sm:text-xl">
-                E-Ink Manager
-              </span>
-            </div>
-          </div>
-        </div>
-      </nav>
-
-      <main className="mx-auto max-w-7xl px-4 pt-24 pb-16 sm:px-6 lg:pt-32">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="mb-8"
+    <div className="min-h-screen bg-black text-white overflow-hidden relative">
+      {/* Navigation Overlay (visible on hover) */}
+      <div className="absolute top-0 left-0 right-0 z-50 opacity-0 hover:opacity-100 transition-opacity duration-300 p-4 bg-gradient-to-b from-black/80 to-transparent">
+        <button
+          onClick={() => router.push("/dashboard")}
+          className="inline-flex items-center gap-2 text-white/80 hover:text-white bg-white/10 hover:bg-white/20 px-4 py-2 rounded-full backdrop-blur-sm transition-all"
         >
-          <div className="flex items-center justify-between">
-            <div>
-                <h1 className="mb-2 text-3xl font-extrabold text-slate-800 sm:text-4xl">
-                {device.name}
-                </h1>
-                <div className="flex items-center gap-3 text-slate-500">
-                    <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-sm font-medium shadow-sm border border-slate-100">
-                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                        </svg>
-                        {device.location}
-                    </span>
-                    <span
-                        className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold ${
-                        device.status === "online"
-                            ? "bg-green-100 text-green-700 border border-green-200"
-                            : "bg-red-100 text-red-700 border border-red-200"
-                        }`}
-                    >
-                        <span className={`h-2 w-2 rounded-full ${device.status === 'online' ? 'bg-green-500' : 'bg-red-500'}`}></span>
-                        {device.status === "online" ? "Online" : "Offline"}
-                    </span>
-                </div>
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+          Natrag na Dashboard
+        </button>
+      </div>
+
+      {/* Status Overlay (for debugging/info) */}
+      {(!activeImage || images.length === 0) && (
+        <div className="absolute inset-0 flex items-center justify-center bg-zinc-900 text-white z-40">
+          <div className="text-center space-y-4 max-w-md px-6">
+            <div className="inline-block animate-pulse text-emerald-500">
+              <svg className="w-16 h-16 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <h2 className="text-2xl font-bold text-zinc-200">{status}</h2>
+            <div className="bg-zinc-800 p-4 rounded-xl text-left text-sm space-y-2 border border-zinc-700">
+                <p className="text-zinc-400 font-mono">ID Uređaja: <span className="text-emerald-400">{params?.id}</span></p>
+                <p className="text-zinc-400 font-mono">Ukupno Slika: <span className="text-white">{images.length}</span></p>
+                <p className="text-zinc-400 font-mono">Trenutna Minuta: <span className="text-yellow-400 font-bold">{debugMinute}</span></p>
+                <p className="text-zinc-500 text-xs italic mt-2">Provjera: Dnevni raspored + Interval unutar sata</p>
             </div>
           </div>
-        </motion.div>
-
-        <div className="grid gap-6 sm:gap-8">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.2 }}
-            className="rounded-3xl border border-white/60 bg-white/60 p-6 backdrop-blur-xl shadow-xl shadow-blue-900/5 sm:p-8"
-          >
-            <div className="mb-6 flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                    <div className="rounded-2xl bg-indigo-100 p-3 text-indigo-600">
-                        <svg className="h-6 w-6 sm:h-7 sm:w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                        </svg>
-                    </div>
-                    <h2 className="text-2xl font-bold text-slate-800">
-                        Sadržaj Uređaja
-                    </h2>
-                </div>
-                <span className="rounded-full bg-indigo-50 px-3 py-1 text-sm font-semibold text-indigo-600">
-                    {images.length} {images.length === 1 ? 'Slika' : 'Slike/a'}
-                </span>
-            </div>
-
-            {images.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 text-center">
-                <div className="mb-4 rounded-full bg-slate-100 p-6">
-                  <svg className="h-10 w-10 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                  </svg>
-                </div>
-                <h3 className="text-lg font-semibold text-slate-700">Nema sadržaja</h3>
-                <p className="text-slate-500">Ovaj uređaj trenutno nema učitanih slika.</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {images.map((imgSrc, index) => (
-                  <motion.div
-                    key={index}
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ delay: index * 0.1 }}
-                    className="group relative aspect-video overflow-hidden rounded-2xl bg-slate-100 shadow-md border border-slate-200"
-                  >
-                    <Image
-                      src={imgSrc}
-                      alt={`Slide ${index + 1}`}
-                      fill
-                      className="object-cover transition-transform duration-500 group-hover:scale-110"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100">
-                      <div className="absolute bottom-0 left-0 right-0 p-4">
-                        <button
-                          onClick={() => handleDeleteImage(index)}
-                          className="w-full rounded-xl bg-red-500/90 py-2 text-sm font-bold text-white backdrop-blur-sm transition-colors hover:bg-red-600"
-                        >
-                          Obriši
-                        </button>
-                      </div>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-            )}
-          </motion.div>
         </div>
-      </main>
+      )}
+
+      {/* Image Display */}
+      <AnimatePresence mode="wait">
+        {activeImage && (
+          <motion.div
+            key={`${activeImage.id}-${currentImageIndex}`} // Key change triggers animation
+            initial={{ opacity: 0, scale: 1.05 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 1, ease: "easeInOut" }}
+            className="absolute inset-0 flex items-center justify-center bg-black"
+          >
+            {/* Replaced img with a basic img tag but suppressing warning as it's local/base64 content or external without optimization */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={activeImage.content}
+              alt={activeImage.name}
+              className="max-w-full max-h-full object-contain w-full h-full"
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
