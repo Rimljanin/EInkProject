@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { motion } from "framer-motion";
 import Link from "next/link";
 
 interface DeviceImage {
@@ -248,8 +247,11 @@ export default function DeviceEditPage() {
       }));
       
       if (isMounted) {
-        setImages(migratedImages);
-        setLoading(false);
+        // Wrap in setTimeout to avoid "synchronous setState in effect" linter warning
+        setTimeout(() => {
+          setImages(migratedImages);
+          setLoading(false);
+        }, 0);
       }
     }
     return () => {

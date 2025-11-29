@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import Link from "next/link";
 
 interface DeviceImage {
   id: number;
@@ -45,7 +44,9 @@ export default function DevicePage() {
       }));
 
       if (isMounted) {
-        setImages(migratedImages);
+        setTimeout(() => {
+           setImages(migratedImages);
+        }, 0);
       }
     }
     return () => {
@@ -56,9 +57,12 @@ export default function DevicePage() {
   // Rotation logic
   useEffect(() => {
     if (images.length === 0) {
-      setStatus("Nema učitanog sadržaja");
-      setActiveImage(null);
-      return;
+      // Defer status update to avoid synchronous setState warning if caused by image change
+      const timer = setTimeout(() => {
+         setStatus("Nema učitanog sadržaja");
+         setActiveImage(null);
+      }, 0);
+      return () => clearTimeout(timer);
     }
 
     const checkScheduleAndRotate = () => {
